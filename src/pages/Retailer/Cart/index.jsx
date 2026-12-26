@@ -163,7 +163,9 @@ class CartPage extends React.Component {
                                                                     <option>15 </option>
                                                                     <option>16 </option>
                                                                 </Form.Select>*/}
-                                                                {val.size_name}
+                                                                <Form.Select value={val.size_id} disabled aria-label="Size">
+  <option value={val.size_id}>{val.size_name}</option>
+</Form.Select>
                                                             </Form.Group>
                                                             <Form.Group>
                                                                 <Form.Label>Quantity:</Form.Label>
@@ -177,11 +179,24 @@ class CartPage extends React.Component {
                                                                 {val.quantity}
                                                             </Form.Group>
                                                         </div>
-                                                        {
-                                                            val.cart_material.map((item, key) => (
-                                                                <p className='mb-1' key={key}>{item.material}: <span>{item.quantity > 0 ? (item.quantity + ' ' + item.material + ', ') : ''} {item.purity_name}, {item.weight} {item.unit_name}</span></p>
-                                                            ))
-                                                        }
+                                                        {/* Only the options picked on the product page are shown, as locked
+    dropdowns. To change them the user goes back to the product page. */}
+{val.cart_material.map((item, key) => (
+  <div className="mb-2" key={key}>
+    <div className="d-flex gap-2">
+      <Form.Select value={item.material_id} disabled className="rounded" aria-label="Selected option">
+        <option value={item.material_id}>{item.material}</option>
+      </Form.Select>
+      <Form.Select value={item.purity_id} disabled className="rounded" aria-label={item.material + " purity"}>
+        <option value={item.purity_id}>{item.purity_name}</option>
+      </Form.Select>
+    </div>
+    <small className="text-muted">
+      {item.quantity > 0 ? item.quantity + " " + item.material + ", " : ""}
+      {item.weight} {item.unit_name}
+    </small>
+  </div>
+))}
                                                         <div className='cart-icons mt-3'>
                                                             <h4 onClick={() => this.removeConfirm(val)}> <MdOutlineDelete /> Remove</h4>
                                                             {/*<h4>Move To Wishlist</h4>*/}
