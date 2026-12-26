@@ -209,75 +209,6 @@ class CartPage extends React.Component {
     this.props.actions.CartUpdate(cartId, { quantity: qty });
   };
 
-  handleSizeChange = (item, sizeId) => {
-    if (this.isStockItem(item)) {
-      return;
-    }
-    let sizeMaterial = _.filter(item.size_materials, function (s) {
-      return s.size_id == sizeId;
-    });
-    sizeMaterial = sizeMaterial[0];
-    let data = null;
-    for (let i = 0; i < item.cart_material.length; i++) {
-      let material = _.filter(sizeMaterial.materials, function (s) {
-        return s.material_id == item.cart_material[i].material_id;
-      });
-      material = material[0];
-      let purity = _.filter(material.purities, function (s) {
-        return s.id == item.cart_material[i].purity_id;
-      });
-      if (purity.length > 0) {
-        let total_weight = 0;
-        let materials = [];
-        for (let i = 0; i < sizeMaterial.materials.length; i++) {
-          let thisM = sizeMaterial.materials[i];
-          let cartMaterial = _.filter(item.cart_material, function (s) {
-            return s.material_id == thisM.material_id;
-          });
-          let m = _.filter(thisM.purities, function (s) {
-            return s.id == cartMaterial[0].purity_id;
-          });
-          let total_gram = convertUnitToGram(thisM.unit_name, thisM.weight);
-          total_gram = weightFormat(total_gram);
-          total_weight += parseFloat(total_gram);
-
-          materials.push({
-            material_id: thisM.material_id,
-            purity_id: m[0].id,
-            weight: thisM.weight,
-            unit_id: thisM.unit_id,
-            quantity: thisM.quantity,
-          });
-        }
-        data = {
-          total_weight: total_weight,
-          size_id: sizeMaterial.size_id,
-          materials: materials,
-        };
-      }
-    }
-
-    if (data) {
-      this.setState({
-        loading: true,
-      });
-      this.props.actions.CartUpdateSizeMaterial(item.id, data);
-    }
-  };
-
-  handlPurityChange = (cartId, materialId, purityId) => {
-    if (this.isStockCartId(cartId)) {
-      return;
-    }
-    this.setState({
-      loading: true,
-    });
-    this.props.actions.CartUpdateSizeMaterial(cartId, {
-      material_id: materialId,
-      purity_id: purityId,
-    });
-  };
-
   updateCartMaterials = (sizeMaterial) => {
     let total_weight = 0;
     let materials = [];
@@ -325,6 +256,65 @@ class CartPage extends React.Component {
   getDisplayPurity = (cartItem, material) =>
     this.getSelectedPurity(cartItem, material.material_id) ||
     (material.purities.length > 0 ? material.purities[0].id : "");
+
+  // One row per choice made on the product details page. Materials that are
+  // alternatives of each other (same `group`, e.g. 10 / 20 / 30-Diamond) are a
+  // single row holding the one that was picked, so the options that were not
+  // picked are not listed. A product without groups has a row per material.
+  getMaterialRows = (item) => {
+    const sizeMaterial = this.getSizeMaterial(item);
+    const materials = (sizeMaterial && sizeMaterial.materials) || [];
+    const groups = (sizeMaterial && sizeMaterial.mgroup) || [];
+    if (groups.length == 0) {
+      return materials.map((material) => ({
+        grouped: false,
+        options: [material],
+        selected: material,
+      }));
+    }
+
+    const inCart = (material) =>
+      _.some(item.cart_material, (c) => c.material_id == material.material_id);
+    const rows = [];
+    groups.forEach((groupId) => {
+      const options = materials.filter((m) => m.group == groupId);
+      options.filter(inCart).forEach((selected) => {
+        rows.push({ grouped: true, options: options, selected: selected });
+      });
+    });
+    return rows;
+  };
+
+  // The picked option and its purity, as on the product details page but
+  // read-only: they are changed from the product details page, not the cart.
+  renderMaterialChoice = (cartItem, row) => (
+    <div className="d-flex gap-2">
+      <Form.Select
+        value={row.selected.material_id}
+        disabled
+        className="rounded"
+        aria-label="Selected option"
+      >
+        {row.options.map((option, k) => (
+          <option value={option.material_id} key={k}>
+            {option.material_name}
+          </option>
+        ))}
+      </Form.Select>
+      <Form.Select
+        value={this.getDisplayPurity(cartItem, row.selected)}
+        disabled
+        className="rounded"
+        aria-label={row.selected.material_name + " purity"}
+      >
+        {row.selected.purities.map((purity, k) => (
+          <option value={purity.id} key={k}>
+            {purity.name}
+          </option>
+        ))}
+      </Form.Select>
+    </div>
+  );
 
   applyPromocode = () => {
     if (isEmpty(this.state.code)) {
@@ -591,13 +581,7 @@ class CartPage extends React.Component {
                                               <Form.Select
                                                 value={val.size_id}
                                                 className="rounded"
-                                                disabled={isStock}
-                                                onChange={(e) =>
-                                                  this.handleSizeChange(
-                                                    val,
-                                                    e.target.value,
-                                                  )
-                                                }
+                                                disabled
                                               >
                                                 {val.size_materials.map(
                                                   (i, k) => (
@@ -649,45 +633,55 @@ class CartPage extends React.Component {
                                     <div className="purity-wrapper mt-3">
                                       <Form.Group>
                                         <Row>
-                                          {this.getSizeMaterial(
-                                            val,
-                                          ).materials.map((item, key) => (
-                                            <Col
-                                              md={6}
-                                              key={key}
-                                              className="mb-3"
-                                            >
-                                              <Form.Label>
-                                                {this.getSizeMaterial(val)
-                                                  .materials.length > 1
-                                                  ? item.material_name
-                                                  : "Purity"}
-                                                :
-                                              </Form.Label>
-                                              <Form.Select
-                                                value={this.getDisplayPurity(
-                                                  val,
-                                                  item,
-                                                )}
-                                                disabled={isStock}
-                                                onChange={(e) =>
-                                                  this.handlPurityChange(
-                                                    val.id,
-                                                    item.material_id,
-                                                    e.target.value,
-                                                  )
-                                                }
-                                                className="rounded"
-                                              >
-                                                {item.purities.map((i, k) => (
-                                                  <option value={i.id} key={k}>
-                                                    {i.name}
-                                                    {/*{!val.is_manual ? <>, {item.weight} {item.unit_name}</> : null}*/}
-                                                  </option>
-                                                ))}
-                                              </Form.Select>
-                                            </Col>
-                                          ))}
+                                          {this.getMaterialRows(val).map(
+                                            (row, key) =>
+                                              row.grouped ? (
+                                                <Col
+                                                  md={12}
+                                                  key={key}
+                                                  className="mb-3"
+                                                >
+                                                  {this.renderMaterialChoice(
+                                                    val,
+                                                    row,
+                                                  )}
+                                                </Col>
+                                              ) : (
+                                                <Col
+                                                  md={6}
+                                                  key={key}
+                                                  className="mb-3"
+                                                >
+                                                  <Form.Label>
+                                                    {this.getSizeMaterial(val)
+                                                      .materials.length > 1
+                                                      ? row.selected
+                                                          .material_name
+                                                      : "Purity"}
+                                                    :
+                                                  </Form.Label>
+                                                  <Form.Select
+                                                    value={this.getDisplayPurity(
+                                                      val,
+                                                      row.selected,
+                                                    )}
+                                                    disabled
+                                                    className="rounded"
+                                                  >
+                                                    {row.selected.purities.map(
+                                                      (i, k) => (
+                                                        <option
+                                                          value={i.id}
+                                                          key={k}
+                                                        >
+                                                          {i.name}
+                                                        </option>
+                                                      ),
+                                                    )}
+                                                  </Form.Select>
+                                                </Col>
+                                              ),
+                                          )}
                                         </Row>
                                       </Form.Group>
                                     </div>
@@ -1116,10 +1110,7 @@ class CartPage extends React.Component {
                                 <Form.Label>Size:</Form.Label>
                                 <Form.Select
                                   value={val.size_id}
-                                  disabled={isStock}
-                                  onChange={(e) =>
-                                    this.handleSizeChange(val, e.target.value)
-                                  }
+                                  disabled
                                 >
                                   {val.size_materials.map((i, k) => (
                                     <option value={i.size_id} key={k}>
@@ -1149,8 +1140,12 @@ class CartPage extends React.Component {
                         ) : null}
                         <div className="purity-wrapper">
                           <Form.Group>
-                            {this.getSizeMaterial(val).materials.map(
-                              (item, key) => (
+                            {this.getMaterialRows(val).map((row, key) =>
+                              row.grouped ? (
+                                <div key={key} className="mb-2">
+                                  {this.renderMaterialChoice(val, row)}
+                                </div>
+                              ) : (
                                 <Row
                                   key={key}
                                   className="justify-content-between"
@@ -1159,7 +1154,7 @@ class CartPage extends React.Component {
                                     <Form.Label>
                                       {this.getSizeMaterial(val).materials
                                         .length > 1
-                                        ? item.material_name
+                                        ? row.selected.material_name
                                         : "Purity"}
                                       :
                                     </Form.Label>
@@ -1168,30 +1163,27 @@ class CartPage extends React.Component {
                                     <Form.Select
                                       value={this.getDisplayPurity(
                                         val,
-                                        item,
+                                        row.selected,
                                       )}
-                                      disabled={isStock}
-                                      onChange={(e) =>
-                                        this.handlPurityChange(
-                                          val.id,
-                                          item.material_id,
-                                          e.target.value,
-                                        )
-                                      }
+                                      disabled
                                       className={
-                                        this.getDisplayPurity(val, item) == ""
+                                        this.getDisplayPurity(
+                                          val,
+                                          row.selected,
+                                        ) == ""
                                           ? "error_input"
                                           : ""
                                       }
                                     >
-                                      {this.getDisplayPurity(val, item) ==
-                                      "" ? (
+                                      {this.getDisplayPurity(
+                                        val,
+                                        row.selected,
+                                      ) == "" ? (
                                         <option value=""></option>
                                       ) : null}
-                                      {item.purities.map((i, k) => (
+                                      {row.selected.purities.map((i, k) => (
                                         <option value={i.id} key={k}>
                                           {i.name}
-                                          {/*, {item.weight} {item.unit_name}*/}
                                         </option>
                                       ))}
                                     </Form.Select>
